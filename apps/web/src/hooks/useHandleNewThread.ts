@@ -6,12 +6,15 @@ import {
   type DraftThreadState,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import { seedNewThreadDraft } from "../lib/newThreadDraft";
 import { newThreadId } from "../lib/utils";
 import { useStore } from "../store";
 
 export function useHandleNewThread() {
   const projects = useStore((store) => store.projects);
   const threads = useStore((store) => store.threads);
+  const stickyModel = useComposerDraftStore((store) => store.stickyModel);
+  const stickyModelOptions = useComposerDraftStore((store) => store.stickyModelOptions);
   const navigate = useNavigate();
   const routeThreadId = useParams({
     strict: false,
@@ -38,6 +41,9 @@ export function useHandleNewThread() {
         clearProjectDraftThreadId,
         getDraftThread,
         getDraftThreadByProjectId,
+        setModel,
+        setModelOptions,
+        setProvider,
         setDraftThreadContext,
         setProjectDraftThreadId,
       } = useComposerDraftStore.getState();
@@ -96,6 +102,14 @@ export function useHandleNewThread() {
           envMode: options?.envMode ?? "local",
           runtimeMode: DEFAULT_RUNTIME_MODE,
         });
+        seedNewThreadDraft({
+          threadId,
+          stickyModel,
+          stickyModelOptions,
+          setProvider,
+          setModel,
+          setModelOptions,
+        });
 
         await navigate({
           to: "/$threadId",
@@ -103,7 +117,7 @@ export function useHandleNewThread() {
         });
       })();
     },
-    [navigate, routeThreadId],
+    [navigate, routeThreadId, stickyModel, stickyModelOptions],
   );
 
   return {

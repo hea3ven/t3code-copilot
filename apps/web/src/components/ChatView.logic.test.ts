@@ -1,7 +1,11 @@
-import { EventId, TurnId, type OrchestrationThreadActivity } from "@t3tools/contracts";
+import { EventId, ThreadId, TurnId, type OrchestrationThreadActivity } from "@t3tools/contracts";
 import { describe, expect, it } from "vitest";
+
 import {
+  buildExpiredTerminalContextToastCopy,
+  deriveComposerSendState,
   deriveVisibleThreadWorkLogEntries,
+  orderCopilotBuiltInModelOptions,
   resolveProviderHealthBannerProvider,
 } from "./ChatView.logic";
 
@@ -47,6 +51,29 @@ describe("resolveProviderHealthBannerProvider", () => {
   });
 });
 
+describe("orderCopilotBuiltInModelOptions", () => {
+  it("reorders runtime copilot models to match the preferred built-in picker order", () => {
+    expect(
+      orderCopilotBuiltInModelOptions([
+        { slug: "gpt-5.4", name: "GPT-5.4" },
+        { slug: "gpt-5.3-codex", name: "GPT-5.3 Codex" },
+        { slug: "gpt-5.4-mini", name: "GPT-5.4 mini" },
+        { slug: "gpt-5.2", name: "GPT-5.2" },
+      ]).map((option) => option.slug),
+    ).toEqual(["gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5.2"]);
+  });
+
+  it("keeps unknown runtime-only models after the preferred built-in models", () => {
+    expect(
+      orderCopilotBuiltInModelOptions([
+        { slug: "gpt-5.4", name: "GPT-5.4" },
+        { slug: "future-runtime-model", name: "Future Runtime Model" },
+        { slug: "gpt-5.4-mini", name: "GPT-5.4 mini" },
+      ]).map((option) => option.slug),
+    ).toEqual(["gpt-5.4", "gpt-5.4-mini", "future-runtime-model"]);
+  });
+});
+
 describe("deriveVisibleThreadWorkLogEntries", () => {
   it("keeps completed tool calls from previous turns visible in the thread timeline", () => {
     const activities: OrchestrationThreadActivity[] = [
@@ -70,5 +97,70 @@ describe("deriveVisibleThreadWorkLogEntries", () => {
       "tool-1",
       "tool-2",
     ]);
+  });
+});
+
+describe("deriveComposerSendState", () => {
+  it("treats expired terminal pills as non-sendable content", () => {
+    const state = deriveComposerSendState({
+      prompt: "\uFFFC",
+      imageCount: 0,
+      terminalContexts: [
+        {
+          id: "ctx-expired",
+          threadId: ThreadId.makeUnsafe("thread-1"),
+          terminalId: "default",
+          terminalLabel: "Terminal 1",
+          lineStart: 4,
+          lineEnd: 4,
+          text: "",
+          createdAt: "2026-03-17T12:52:29.000Z",
+        },
+      ],
+    });
+
+    expect(state.trimmedPrompt).toBe("");
+    expect(state.sendableTerminalContexts).toEqual([]);
+    expect(state.expiredTerminalContextCount).toBe(1);
+    expect(state.hasSendableContent).toBe(false);
+  });
+
+  it("keeps text sendable while excluding expired terminal pills", () => {
+    const state = deriveComposerSendState({
+      prompt: `yoo \uFFFC waddup`,
+      imageCount: 0,
+      terminalContexts: [
+        {
+          id: "ctx-expired",
+          threadId: ThreadId.makeUnsafe("thread-1"),
+          terminalId: "default",
+          terminalLabel: "Terminal 1",
+          lineStart: 4,
+          lineEnd: 4,
+          text: "",
+          createdAt: "2026-03-17T12:52:29.000Z",
+        },
+      ],
+    });
+
+    expect(state.trimmedPrompt).toBe("yoo  waddup");
+    expect(state.expiredTerminalContextCount).toBe(1);
+    expect(state.hasSendableContent).toBe(true);
+  });
+});
+
+describe("buildExpiredTerminalContextToastCopy", () => {
+  it("formats clear empty-state guidance", () => {
+    expect(buildExpiredTerminalContextToastCopy(1, "empty")).toEqual({
+      title: "Expired terminal context won't be sent",
+      description: "Remove it or re-add it to include terminal output.",
+    });
+  });
+
+  it("formats omission guidance for sent messages", () => {
+    expect(buildExpiredTerminalContextToastCopy(2, "omitted")).toEqual({
+      title: "Expired terminal contexts omitted from message",
+      description: "Re-add it if you want that terminal output included.",
+    });
   });
 });

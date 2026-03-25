@@ -11,6 +11,7 @@ import {
 } from "@github/copilot-sdk";
 import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts";
 
+import { DEFAULT_GIT_TEXT_GENERATION_MODEL } from "@t3tools/contracts";
 import { sanitizeBranchFragment, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
@@ -26,7 +27,6 @@ import {
   TextGeneration,
 } from "../Services/TextGeneration.ts";
 
-const CODEX_MODEL = "gpt-5.3-codex";
 const CODEX_REASONING_EFFORT = "low";
 const CODEX_TIMEOUT_MS = 180_000;
 const COPILOT_MODEL = DEFAULT_MODEL_BY_PROVIDER.copilot;
@@ -314,7 +314,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
         }
 
         const resolvedPath = resolveAttachmentPath({
-          stateDir: serverConfig.stateDir,
+          attachmentsDir: serverConfig.attachmentsDir,
           attachment,
         });
         if (!resolvedPath || !path.isAbsolute(resolvedPath)) {
@@ -371,6 +371,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     outputSchemaJson,
     imagePaths = [],
     cleanupPaths = [],
+    model,
   }: {
     operation: "generateCommitMessage" | "generatePrContent" | "generateBranchName";
     cwd: string;
@@ -378,6 +379,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
     outputSchemaJson: S;
     imagePaths?: ReadonlyArray<string>;
     cleanupPaths?: ReadonlyArray<string>;
+    model?: string;
   }): Effect.Effect<S["Type"], TextGenerationError, S["DecodingServices"]> =>
     Effect.gen(function* () {
       const schemaPath = yield* writeTempFile(
@@ -396,7 +398,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
             "-s",
             "read-only",
             "--model",
-            CODEX_MODEL,
+            model ?? DEFAULT_GIT_TEXT_GENERATION_MODEL,
             "--config",
             `model_reasoning_effort="${CODEX_REASONING_EFFORT}"`,
             "--output-schema",
@@ -625,12 +627,14 @@ const makeCodexTextGeneration = Effect.gen(function* () {
             cwd: input.cwd,
             prompt,
             outputSchemaJson,
+	      ...(input.model ? { model: input.model } : {}),
           })
         : runCodexJson({
             operation: "generateCommitMessage",
             cwd: input.cwd,
             prompt,
             outputSchemaJson,
+	      ...(input.model ? { model: input.model } : {}),
           });
 
     return generateJson.pipe(
@@ -670,11 +674,6 @@ const makeCodexTextGeneration = Effect.gen(function* () {
       limitSection(input.diffPatch, 40_000),
     ].join("\n");
 
-    const outputSchemaJson = Schema.Struct({
-      title: Schema.String,
-      body: Schema.String,
-    });
-
     const generateJson =
       input.provider === "copilot"
         ? runCopilotJson({
@@ -682,12 +681,14 @@ const makeCodexTextGeneration = Effect.gen(function* () {
             cwd: input.cwd,
             prompt,
             outputSchemaJson,
+      ...(input.model ? { model: input.model } : {}),
           })
         : runCodexJson({
             operation: "generatePrContent",
             cwd: input.cwd,
             prompt,
             outputSchemaJson,
+      ...(input.model ? { model: input.model } : {}),
           });
 
     return generateJson.pipe(
@@ -751,6 +752,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
               cwd: input.cwd,
               prompt,
               outputSchemaJson,
+        ...(input.model ? { model: input.model } : {}),
             })
           : yield* runCodexJson({
               operation: "generateBranchName",
@@ -758,6 +760,7 @@ const makeCodexTextGeneration = Effect.gen(function* () {
               prompt,
               outputSchemaJson,
               imagePaths,
+        ...(input.model ? { model: input.model } : {}),
             });
 
       return {

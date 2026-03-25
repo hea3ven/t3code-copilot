@@ -1,6 +1,6 @@
 {
   "name": "t3",
-  "version": "0.1.23",
+  "version": "0.1.25",
   "repository": {
     "type": "git",
     "url": "https://github.com/zortos293/t3code-copilot",
@@ -17,15 +17,16 @@
     "dev": "bun run src/index.ts",
     "build": "node scripts/cli.ts build",
     "start": "node dist/index.mjs",
-    "prepare": "effect-language-service patch",
+    "prepare": "node ../../scripts/run-effect-language-service-patch.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.2.77",
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
-    "@github/copilot": "1.0.2",
-    "@github/copilot-sdk": "0.1.31-unstable.0",
+    "@github/copilot": "1.0.7",
+    "@github/copilot-sdk": "0.1.32",
     "@pierre/diffs": "^1.1.0-beta.16",
     "effect": "catalog:",
     "node-pty": "^1.1.0",
